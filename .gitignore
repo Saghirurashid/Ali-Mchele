@@ -1,0 +1,19 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+.firebase/
+.vercel/
+functions/node_modules/
+
+# Private credentials and key files
+*service-account*.json
+*service_account*.json
+firebase-adminsdk*.json
+google-application-credentials*.json
+credentials*.json
+*.pem
+*.p12
+*.key

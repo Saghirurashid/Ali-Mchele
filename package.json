@@ -1,0 +1,39 @@
+{
+  "name": "ali-mchele",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "dev:test": "vite --host 0.0.0.0 --mode test",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "npm run build && vercel --prod",
+    "emulators": "firebase emulators:start --project demo-ali-mchele --only auth,firestore",
+    "seed:test-accounts": "node scripts/seed-local-emulator.js",
+    "provision:director": "node scripts/provision-director.js",
+    "test:firebase": "firebase emulators:exec --project demo-ali-mchele --only auth,firestore \"node scripts/run-emulator-tests.js\"",
+    "test": "npm run test:firebase"
+  },
+  "dependencies": {
+    "firebase": "^11.10.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "firebase-admin": "^13.10.0",
+    "firebase-tools": "^14.27.0",
+    "jsdom": "^26.1.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^6.0.5",
+    "vitest": "^3.2.7"
+  }
+}

@@ -1,0 +1,9 @@
+ALI MCHELE – PROJECT DELIVERY
+
+The ZIP contains a React/Vite website, Firebase Authentication and Firestore integration, Firestore security rules/indexes, Cloudinary image URL uploads, WhatsApp click-to-chat, TZS-only formatting, Kiswahili/English UI foundations, and Vercel/Firebase Hosting deployment configuration.
+
+This is source code ready for configuration, not a live deployed website. You must add your Firebase and Cloudinary settings, your business WhatsApp number, real products/prices/stock, and provision the first Director role. See README.md.
+
+Firebase Cloud Functions and Firebase Storage are not required in this version. Firestore/Auth can use the Firebase Spark free quotas; Cloudinary is used for image hosting and has separate plan limits.
+
+Currency: TZS only. Languages: Kiswahili and English. No online payment gateways.

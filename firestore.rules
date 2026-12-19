@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function own(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function staff() {
+      return signedIn() && userRole() in ['director', 'manager'];
+    }
+
+    function director() {
+      return signedIn() && userRole() == 'director';
+    }
+
+    function validQuantity(data) {
+      return data.quantityKg is int && data.quantityKg > 0;
+    }
+
+    function customerProfileComplete() {
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return profile.keys().hasAll(['role', 'name', 'email', 'phone', 'region', 'district', 'ward', 'street'])
+        && profile.role == 'customer'
+        && profile.name is string
+        && profile.name.size() > 0
+        && profile.email is string
+        && profile.email.size() > 0
+        && profile.phone is string
+        && profile.phone.size() > 0
+        && profile.region is string
+        && profile.region.size() > 0
+        && profile.district is string
+        && profile.district.size() > 0
+        && profile.ward is string
+        && profile.ward.size() > 0
+        && profile.street is string
+        && profile.street.size() > 0;
+    }
+
+    function orderCost(data) {
+      return data.keys().hasAny(['unitCostPerKg']) ? data.unitCostPerKg : null;
+    }
+
+    function validCostSnapshot(data, productId) {
+      let costPath = /databases/$(database)/documents/productCosts/$(productId);
+      return (exists(costPath)
+          && get(costPath).data.costPerKg is int
+          && data.unitCostPerKg == get(costPath).data.costPerKg)
+        || (!exists(costPath) && data.unitCostPerKg == null);
+    }
+
+    function validOnlineOrder() {
+      let product = get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data;
+      return request.resource.data.source == 'online'
+        && request.resource.data.status == 'pending'
+        && validQuantity(request.resource.data)
+        && request.resource.data.quantityKg <= product.stockKg
+        && product.available == true
+        && product.pricePerKg is int
+        && request.resource.data.unitPrice == product.pricePerKg
+        && request.resource.data.unitCostPerKg == null
+        && request.resource.data.total == request.resource.data.quantityKg * product.pricePerKg
+        && (signedIn() ? customerProfileComplete() : true)
+        && request.resource.data.customerUid == (signedIn() ? request.auth.uid : null);
+    }
+
+    function validManualOrder() {
+      let productBefore = get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data;
+      let productAfter = getAfter(/databases/$(database)/documents/products/$(request.resource.data.productId)).data;
+      return staff()
+        && request.resource.data.source == 'manual'
+        && request.resource.data.status == 'pending'
+        && validQuantity(request.resource.data)
+        && productBefore.available == true
+        && productBefore.pricePerKg is int
+        && productBefore.stockKg >= request.resource.data.quantityKg
+        && productAfter.stockKg == productBefore.stockKg - request.resource.data.quantityKg
+        && request.resource.data.unitPrice == productBefore.pricePerKg
+        && validCostSnapshot(request.resource.data, request.resource.data.productId)
+        && request.resource.data.total == request.resource.data.quantityKg * productBefore.pricePerKg;
+    }
+
+    function validOrderUpdate() {
+      return staff()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'unitCostPerKg'])
+        && (
+          (resource.data.status == 'pending'
+            && request.resource.data.status in ['confirmed', 'cancelled'])
+          || (resource.data.status == 'confirmed'
+            && request.resource.data.status in ['processing', 'cancelled'])
+          || (resource.data.status == 'processing'
+            && request.resource.data.status in ['ready', 'cancelled'])
+          || (resource.data.status == 'ready'
+            && request.resource.data.status in ['delivered', 'cancelled'])
+        )
+        && (
+          (resource.data.source == 'online'
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'confirmed')
+          ? validCostSnapshot(request.resource.data, resource.data.productId)
+          : orderCost(request.resource.data) == orderCost(resource.data)
+        )
+        && (
+          resource.data.source != 'online'
+          || resource.data.status != 'pending'
+          || request.resource.data.status != 'confirmed'
+          || getAfter(/databases/$(database)/documents/products/$(resource.data.productId)).data.stockKg
+            == get(/databases/$(database)/documents/products/$(resource.data.productId)).data.stockKg - resource.data.quantityKg
+        );
+    }
+
+    match /products/{id} {
+      allow read: if true;
+      allow create, update, delete: if staff();
+    }
+
+    match /users/{uid} {
+      allow read: if own(uid) || staff();
+      allow create: if own(uid) && request.resource.data.role == 'customer';
+      allow update: if (own(uid) && request.resource.data.role == resource.data.role) || director();
+      allow delete: if director();
+    }
+
+    match /customers/{uid} {
+      allow read: if own(uid) || staff();
+      allow create: if own(uid);
+      allow update: if own(uid) || staff();
+      allow delete: if director();
+    }
+
+    match /orders/{id} {
+      allow read: if staff() || (signedIn() && resource.data.customerUid == request.auth.uid);
+      allow create: if validManualOrder() || validOnlineOrder();
+      allow update: if validOrderUpdate();
+      allow delete: if director();
+    }
+
+    match /expenses/{id} {
+      allow read, create, update, delete: if director();
+    }
+
+    match /productCosts/{productId} {
+      allow read, write: if staff();
+    }
+
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if director();
+    }
+
+    match /inventoryMovements/{id} {
+      allow read: if staff();
+      allow create: if staff();
+      allow update, delete: if false;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if director();
+      allow create: if staff();
+      allow update, delete: if false;
+    }
+  }
+}
