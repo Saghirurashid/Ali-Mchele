@@ -3,24 +3,29 @@ import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { getAnalytics, isSupported } from 'firebase/analytics';
 
+const requiredConfig = {
+  VITE_FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY,
+  VITE_FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  VITE_FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  VITE_FIREBASE_STORAGE_BUCKET: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  VITE_FIREBASE_MESSAGING_SENDER_ID: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  VITE_FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID
+};
+
 const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: requiredConfig.VITE_FIREBASE_API_KEY,
+  authDomain: requiredConfig.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: requiredConfig.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: requiredConfig.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: requiredConfig.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: requiredConfig.VITE_FIREBASE_APP_ID,
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
-export const firebaseReady = Boolean(
-  config.apiKey
-  && config.authDomain
-  && config.projectId
-  && config.storageBucket
-  && config.messagingSenderId
-  && config.appId
-);
+export const missingFirebaseConfig = Object.entries(requiredConfig)
+  .filter(([, value]) => typeof value !== 'string' || value.trim() === '')
+  .map(([name]) => name);
+export const firebaseReady = missingFirebaseConfig.length === 0;
 const useEmulators = import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true';
 
 if (useEmulators && import.meta.env.PROD) {

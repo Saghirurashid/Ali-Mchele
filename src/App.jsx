@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Menu, X, Leaf, ShoppingBag, LayoutDashboard, Package, ClipboardList, Users, BarChart3, LogOut, Globe, Plus, Pencil, Trash2, MessageCircle, Upload, CircleDollarSign, Boxes, Settings as SettingsIcon, Heart } from 'lucide-react';
 import { useApp } from './context/AppContext';
-import { auth, db, firebaseReady } from './lib/firebase';
+import { auth, db, firebaseReady, missingFirebaseConfig } from './lib/firebase';
 import { authErrorMessage } from './lib/auth-errors';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, signOut, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, setDoc, collection, serverTimestamp, getDoc, getDocs } from 'firebase/firestore';
@@ -14,7 +14,7 @@ import CustomerDashboard from './components/CustomerDashboard';
 
 function Header(){const {t,lang,setLang,user,profile}=useApp();const [open,setOpen]=useState(false);return <header className="topbar"><Link to="/" className="brand"><span className="brandmark"><Leaf/></span><span>ALI <b>MCHELE</b><small>KARIBU YAKO</small></span></Link><button className="mobile-toggle" onClick={()=>setOpen(!open)}>{open?<X/>:<Menu/>}</button><nav className={open?'nav open':'nav'}><NavLink to="/">{t.home}</NavLink><NavLink to="/products">{t.products}</NavLink><NavLink to="/about">{t.about}</NavLink><NavLink to="/contact">{t.contact}</NavLink>{user?<Link className="nav-cta" to={profile?.role==='customer'?'/account':'/admin'}>{t.dashboard}</Link>:<Link className="nav-cta" to="/login">{t.login}</Link>}<button className="lang" onClick={()=>setLang(lang==='sw'?'en':'sw')}><Globe size={16}/>{lang==='sw'?'EN':'SW'}</button></nav></header>}
 function Footer(){const {t}=useApp();return <footer><div className="footer-inner"><div><div className="brand footer-brand"><span className="brandmark"><Leaf/></span><span>ALI <b>MCHELE</b><small>KARIBU YAKO</small></span></div><p>{t.heroSub}</p></div><div><b>{t.contact}</b><p>Dodoma, Tanzania</p><p>WhatsApp: Weka namba ya biashara</p></div><div><b>{t.products}</b><p><Link to="/products">{t.shop}</Link></p><p><Link to="/login">{t.login}</Link></p></div></div><div className="copyright">© {new Date().getFullYear()} Ali Mchele. Ubora • Uaminifu • Mafanikio.</div></footer>}
-function Notice(){const {firebaseReady,firebaseStatus,t,lang}=useApp();if(!firebaseReady)return <div className="notice"><b>Firebase:</b> {t.firebaseMissing}</div>;if(firebaseStatus==='checking')return <div className="notice"><b>Firebase:</b> {t.firebaseChecking}</div>;if(firebaseStatus==='connected')return <div className="notice connected"><b>Firebase:</b> {t.firebaseConnected}</div>;return <div className="notice"><b>Firebase:</b> {t.firebaseFailed} {firebaseStatus} {lang==='sw'?'Angalia kuwa Firestore imewezeshwa na sheria zinaruhusu kusoma bidhaa.':'Check that Firestore is enabled and rules allow reading products.'}</div>}
+function Notice(){const {firebaseReady,firebaseStatus,t,lang}=useApp();if(!firebaseReady)return <div className="notice"><b>Firebase:</b> {t.firebaseMissing} {lang==='sw'?'Vigezo vinavyokosekana:':'Missing variables:'} {missingFirebaseConfig.join(', ')}</div>;if(firebaseStatus==='checking')return <div className="notice"><b>Firebase:</b> {t.firebaseChecking}</div>;if(firebaseStatus==='connected')return <div className="notice connected"><b>Firebase:</b> {t.firebaseConnected}</div>;return <div className="notice"><b>Firebase:</b> {t.firebaseFailed} {firebaseStatus} {lang==='sw'?'Angalia kuwa Firestore imewezeshwa na sheria zinaruhusu kusoma bidhaa.':'Check that Firestore is enabled and rules allow reading products.'}</div>}
 function Home(){const {t}=useApp();const [products,setProducts]=useState([]);useEffect(()=>{if(firebaseReady)listProducts().then(setProducts).catch(console.error)},[]);return <><section className="hero"><div className="hero-copy"><span className="eyebrow">UBORA • UAMINIFU • MAFANIKIO</span><h1>{t.welcome}<br/><em>{t.hero}</em></h1><p>{t.heroSub}</p><div className="actions"><Link className="btn primary" to="/products">{t.shop} <ShoppingBag size={17}/></Link><a className="btn outline" href={whatsappUrl('Habari Ali Mchele, naomba taarifa za bidhaa zenu.')} target="_blank" rel="noreferrer"><MessageCircle size={17}/> WhatsApp</a></div><p className="location">⌖ {t.location}</p></div><div className="hero-visual"><div className="rice-circle"><img src="https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=1000&q=85" alt="Mchele bora"/></div><div className="floating-tag">Mchele Bora<br/><b>50 KG</b></div></div></section><section className="section"><div className="section-head"><div><span className="eyebrow">CHAGUO LETU</span><h2>{t.featured}</h2></div><Link to="/products" className="text-link">{t.shop} →</Link></div>{products.length?<ProductGrid products={products.slice(0,4)}/>:<div className="empty"><Package size={34}/><p>{t.noProducts}</p><small>Bidhaa zitaonekana hapa baada ya meneja kuziongeza kwenye dashibodi.</small></div>}</section><section className="promise"><div><Leaf/><b>Ubora wa Kuaminika</b><span>Mchele uliochaguliwa kwa umakini.</span></div><div><Boxes/><b>Jumla na Rejareja</b><span>Mahitaji ya familia na biashara.</span></div><div><MessageCircle/><b>Huduma kwa Wateja</b><span>Wasiliana nasi kwa urahisi.</span></div></section></>}
 function ProductGrid({products}){
  const {t,lang,user,profile}=useApp();
@@ -36,11 +36,12 @@ function AuthPage({mode}){
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  const set=(key,value)=>setForm(current=>({...current,[key]:value}));
+ const firebaseSetupError=()=>`${authErrorMessage('firebase/not-configured',lang)} ${lang==='sw'?'Vigezo vinavyokosekana:':'Missing variables:'} ${missingFirebaseConfig.join(', ')}`;
 
  async function submit(event){
   event.preventDefault();
   setError('');
-  if(!firebaseReady){setError(authErrorMessage('firebase/not-configured',lang));return;}
+  if(!firebaseReady){setError(firebaseSetupError());return;}
   if(mode==='signup'&&form.password!==form.confirm){setError(authErrorMessage('password/mismatch',lang));return;}
   setBusy(true);
   try{
@@ -83,7 +84,7 @@ function AuthPage({mode}){
 
  async function continueWithGoogle(){
  setError('');
- if(!firebaseReady){setError(authErrorMessage('firebase/not-configured',lang));return;}
+ if(!firebaseReady){setError(firebaseSetupError());return;}
  setBusy(true);
  try{
   const provider=new GoogleAuthProvider();
@@ -104,6 +105,7 @@ function AuthPage({mode}){
  }
 
  async function resetPassword(){
+  if(!firebaseReady){setError(firebaseSetupError());return;}
   if(!form.email){setError(lang==='sw'?'Weka barua pepe kwanza.':'Enter your email address first.');return;}
   try{
    await sendPasswordResetEmail(auth,form.email);

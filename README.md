@@ -82,9 +82,15 @@ Create a Cloudinary unsigned upload preset restricted to image files and allow t
 ## 6. Deploy to GitHub + Vercel
 1. Create a GitHub repository and push this project.
 2. Import the repository in Vercel.
-3. Add all `VITE_...` values from `.env.example` to Vercel Project Settings > Environment Variables.
+3. In **Project Settings > Environment Variables**, add these Firebase Web App values for **Production** (and Preview if preview deployments should use Firebase):
+   - Required: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
+   - Optional: `VITE_FIREBASE_MEASUREMENT_ID` (Analytics only)
+   - Optional feature settings: `VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`, `VITE_WHATSAPP_NUMBER`
+   - Local-emulator-only settings: `VITE_USE_FIREBASE_EMULATORS`, `VITE_FIREBASE_AUTH_EMULATOR_URL`, `VITE_FIRESTORE_EMULATOR_HOST`, `VITE_FIRESTORE_EMULATOR_PORT`
+
+   Copy Firebase values from **Firebase Console > Project settings > General > Your apps > Web app config**. `VITE_FIREBASE_PROJECT_ID` must be `ali-mchele` for the existing Firebase project. Vercel builds the frontend with these values, so adding them does not require or permit committing `.env`. Do not set any emulator variables in Vercel; emulators are local-development-only.
 4. Set Build Command to `npm run build` and Output Directory to `dist`.
-5. Deploy. `vercel.json` handles React Router page refreshes.
+5. Save the variables, then redeploy the latest deployment so Vite embeds them in the production build. `vercel.json` handles React Router page refreshes. If Firebase is not configured, the site reports the names of the missing required variables instead of enabling sign-in.
 
 Alternative Firebase Hosting:
 ```bash
