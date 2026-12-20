@@ -1,15 +1,15 @@
 const messages = {
   'auth/invalid-credential': {
-    sw: 'Barua pepe au nenosiri si sahihi.',
-    en: 'The email or password is incorrect.'
+    sw: 'Firebase haikuweza kuthibitisha barua pepe na nenosiri. Kagua taarifa, tumia "Umesahau nenosiri?" kuweka nenosiri jipya, au chagua "Endelea na Google" ikiwa ulijisajili kwa Google.',
+    en: 'Firebase could not verify this email and password. Check your details, use "Forgot password?" to reset it, or choose "Continue with Google" if you registered with Google.'
   },
   'auth/user-not-found': {
-    sw: 'Barua pepe au nenosiri si sahihi.',
-    en: 'The email or password is incorrect.'
+    sw: 'Firebase haikuweza kuthibitisha barua pepe na nenosiri. Kagua taarifa, tumia "Umesahau nenosiri?" kuweka nenosiri jipya, au chagua "Endelea na Google" ikiwa ulijisajili kwa Google.',
+    en: 'Firebase could not verify this email and password. Check your details, use "Forgot password?" to reset it, or choose "Continue with Google" if you registered with Google.'
   },
   'auth/wrong-password': {
-    sw: 'Barua pepe au nenosiri si sahihi.',
-    en: 'The email or password is incorrect.'
+    sw: 'Firebase haikuweza kuthibitisha barua pepe na nenosiri. Kagua taarifa, tumia "Umesahau nenosiri?" kuweka nenosiri jipya, au chagua "Endelea na Google" ikiwa ulijisajili kwa Google.',
+    en: 'Firebase could not verify this email and password. Check your details, use "Forgot password?" to reset it, or choose "Continue with Google" if you registered with Google.'
   },
   'auth/invalid-email': {
     sw: 'Tafadhali weka barua pepe sahihi.',

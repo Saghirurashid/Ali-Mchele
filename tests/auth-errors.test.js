@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { authErrorMessage } from '../src/lib/auth-errors';
 
 describe('Firebase authentication error messages', () => {
+  it('gives safe recovery guidance for invalid email/password credentials', () => {
+    const message = authErrorMessage({ code: 'auth/invalid-credential' }, 'en');
+
+    expect(message).toContain('Forgot password?');
+    expect(message).toContain('Continue with Google');
+    expect(message).toContain('(auth/invalid-credential)');
+  });
+
   it('explains that the current domain must be authorized for Google sign-in', () => {
     const message = authErrorMessage({ code: 'auth/unauthorized-domain' }, 'en');
 
