@@ -90,7 +90,17 @@ function AuthPage({mode}){
   const provider=new GoogleAuthProvider();
   provider.setCustomParameters({prompt:'select_account'});
   const credential=await signInWithPopup(auth,provider);
-  const googleProfile=await ensureGoogleCustomerProfile(credential.user);
+  let googleProfile;
+  try{
+   googleProfile=await ensureGoogleCustomerProfile(credential.user);
+  }catch(cause){
+   await signOut(auth);
+   if(['permission-denied','unavailable','deadline-exceeded'].includes(cause?.code))throw cause;
+   console.error('Google customer profile setup failed:',cause);
+   const profileError=new Error('Google customer profile setup failed.');
+   profileError.code='profile/create-failed';
+   throw profileError;
+  }
   if(!['customer','manager','director'].includes(googleProfile.role)){
    await signOut(auth);
    setError(authErrorMessage('profile/invalid-role',lang));

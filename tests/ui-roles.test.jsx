@@ -110,6 +110,29 @@ describe('Firebase emulator authentication and role routes', () => {
     });
   });
 
+  it.each(['manager', 'director'])('preserves an existing Google user %s role and profile', async (role) => {
+    const email = `google-${role}-${Date.now()}@alimchele.test`;
+    const credential = await createUserWithEmailAndPassword(auth, email, 'Google@12345');
+    const existingProfile = {
+      uid: credential.user.uid,
+      name: `Existing ${role}`,
+      email,
+      phone: '+255700000001',
+      photoURL: 'https://example.test/existing-photo.png',
+      role
+    };
+    await adminDb.collection('users').doc(credential.user.uid).set(existingProfile);
+    signInWithPopupMock.mockResolvedValue({ user: credential.user });
+
+    renderApp('/login');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+    const profile = await getDoc(doc(db, 'users', credential.user.uid));
+    expect(profile.data()).toMatchObject(existingProfile);
+  });
+
   it('saves customer profile edits and unlocks the dashboard', async () => {
     renderApp('/login');
     const user = await loginThroughForm(TEST_ACCOUNTS[0]);

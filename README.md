@@ -39,7 +39,7 @@ For emulator-only accounts and role/security tests, follow [TESTING_GUIDE.md](./
 
 ## 3. Firebase setup
 1. Create a Firebase project and register a Web App.
-2. Enable Authentication > Sign-in method > Email/Password and Google; add your deployed domain under Authentication > Settings > Authorized domains.
+2. Enable Authentication > Sign-in method > Email/Password and Google; add the exact deployed hostname (for example, `ali-mchele.vercel.app`, without `https://` or a path) under Authentication > Settings > Authorized domains.
 3. Create Cloud Firestore in production mode.
 4. Install Firebase CLI: `npm install -g firebase-tools`, then `firebase login`.
 5. In this project directory run `firebase use --add` and select your Firebase project.

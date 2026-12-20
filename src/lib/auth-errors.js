@@ -23,6 +23,14 @@ const messages = {
     sw: 'Muunganisho wa mtandao umeshindikana. Kagua mtandao ujaribu tena.',
     en: 'The network request failed. Check your connection and try again.'
   },
+  'auth/unauthorized-domain': {
+    sw: 'Domaini hii hairuhusiwi kwa kuingia kwa Google. Ongeza hostname ya tovuti hii kwenye Firebase Console > Authentication > Settings > Authorized domains.',
+    en: 'This domain is not authorized for Google sign-in. Add this site hostname in Firebase Console > Authentication > Settings > Authorized domains.'
+  },
+  'auth/cancelled-popup-request': {
+    sw: 'Ombi jingine la kuingia kwa Google limeanzishwa. Funga dirisha ibukizi kisha ujaribu tena.',
+    en: 'Another Google sign-in popup was started. Close the popup and try again.'
+  },
   'auth/user-disabled': {
     sw: 'Akaunti hii imezimwa. Wasiliana na Mkurugenzi.',
     en: 'This account is disabled. Contact the Director.'
@@ -32,8 +40,8 @@ const messages = {
     en: 'This sign-in method is not enabled in Firebase.'
   },
   'auth/popup-closed-by-user': {
-    sw: 'Dirisha la kuingia kwa Google limefungwa kabla ya kukamilika.',
-    en: 'The Google sign-in window was closed before sign-in completed.'
+    sw: 'Umeghairi kuingia kwa Google kabla ya kukamilika.',
+    en: 'You cancelled Google sign-in before it completed.'
   },
   'auth/popup-blocked': {
     sw: 'Kivinjari kimezuia dirisha la Google. Ruhusu madirisha ibukizi kisha ujaribu tena.',
@@ -58,6 +66,18 @@ const messages = {
   'permission-denied': {
     sw: 'Firebase imekataa kusoma wasifu wa akaunti. Kagua Firestore Security Rules.',
     en: 'Firebase denied access to the account profile. Check the Firestore Security Rules.'
+  },
+  'unavailable': {
+    sw: 'Huduma ya Firebase haipatikani kwa sasa. Kagua muunganisho wa mtandao ujaribu tena.',
+    en: 'Firebase is temporarily unavailable. Check your network connection and try again.'
+  },
+  'deadline-exceeded': {
+    sw: 'Ombi la Firebase limechukua muda mrefu sana. Kagua mtandao ujaribu tena.',
+    en: 'The Firebase request timed out. Check your connection and try again.'
+  },
+  'profile/create-failed': {
+    sw: 'Kuingia kwa Google kumefaulu lakini wasifu wa mteja haukuweza kuhifadhiwa. Kagua ruhusa za Firestore kisha ujaribu tena.',
+    en: 'Google sign-in succeeded, but the customer profile could not be saved. Check Firestore permissions and try again.'
   },
   'profile/missing': {
     sw: 'Umeingia, lakini wasifu wa jukumu haupo kwenye Firestore. Wasiliana na Mkurugenzi ili akaunti ipewe jukumu sahihi.',
