@@ -32,7 +32,7 @@ if (useEmulators && import.meta.env.PROD) {
   throw new Error('Firebase emulators are development-only and cannot be enabled in a production build.');
 }
 
-const app = firebaseReady
+export const app = firebaseReady
   ? (getApps().some(({ name }) => name === '[DEFAULT]') ? getApp() : initializeApp(config))
   : null;
 export const auth = app ? getAuth(app) : null;
