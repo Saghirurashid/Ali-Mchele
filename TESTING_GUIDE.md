@@ -20,6 +20,7 @@ These public, test-only credentials are created by the seed script:
 | Customer | `customer@alimchele.test` | `Customer@12345` |
 | Manager | `manager@alimchele.test` | `Manager@12345` |
 | Director | `director@alimchele.test` | `Director@12345` |
+| Seller | `seller@alimchele.test` | `Seller@12345` |
 
 Do not use these passwords for real accounts or production.
 
@@ -54,7 +55,7 @@ In terminal 1, start Auth and Firestore emulators:
 npm run emulators
 ```
 
-In terminal 2, create or reset the three emulator Auth users and role documents:
+In terminal 2, create or reset the four emulator Auth users and role documents:
 
 ```powershell
 npm run seed:test-accounts
@@ -75,19 +76,20 @@ Open `http://localhost:5173`. The Emulator UI is available at `http://127.0.0.1:
 - **Customer:** sign in with the customer account; open **Dashboard** to reach `/account`. Try `/admin` directly; it must redirect away. Customer registration always creates the `customer` role.
 - **Manager:** sign in with the manager account; open **Dashboard** to reach `/admin`. Products, orders, customers, inventory and sales reports are available. `/admin/team`, `/admin/audit`, `/admin/settings`, and Director expense records are restricted.
 - **Director:** sign in with the Director account; open **Dashboard** and confirm the Team access, Audit log and Settings sections are available.
+- **Seller:** sign in with the seller account; use assigned orders, POS, and personal sales history. Product/settings management, expenses, and company-wide customer lists are restricted.
 - Use **Logout** in the account/dashboard to end the session.
 
 The test accounts exist in the emulator only. To reset all test data, stop the emulator process without `--import`/`--export`, then start it again and run `npm run seed:test-accounts`. The emulator starts with empty in-memory data by default.
 
 ## Automated tests
 
-Run the complete Auth, UI-role, registration, email login, Google profile provisioning, profile completion/editing, customer order history, language switching, route, and Firestore Rules suite:
+Run the complete Auth, UI-role, registration, email login, Google profile provisioning, Seller POS checkout, profile completion/editing, customer order history, language switching, route, and Firestore Rules suite:
 
 ```powershell
 npm run test:firebase
 ```
 
-This command starts temporary Auth and Firestore emulators, seeds the test accounts, runs the tests, and shuts the emulators down. The Firestore Rules tests check customer data isolation, role escalation prevention, manager/Director boundaries, online-order price validation, atomic manual-order stock deduction, and stock deduction/cost snapshot when confirming online orders.
+This command starts temporary Auth and Firestore emulators, seeds the test accounts, runs the tests, and shuts the emulators down. The Firestore Rules tests check customer data isolation, role escalation prevention, Seller assignment boundaries, manager/Director permissions, online-order price validation, atomic manual-order stock deduction, POS stock deduction and payment-confirmation permissions.
 
 The browser test mocks the Google popup response to exercise Google profile creation and onboarding; it does not contact Google OAuth. Verify the actual Google consent flow manually after enabling the provider and authorized domain in the Firebase project.
 

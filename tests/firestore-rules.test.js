@@ -76,9 +76,35 @@ async function seedFirestore() {
       unitCostPerKg: null,
       createdAt: fixtureTime
     });
+    await setDoc(doc(database, 'orders', 'seller-assigned-order'), {
+      customerUid: 'not-the-customer',
+      sellerUid: userIds.seller,
+      productId: 'rice',
+      status: 'confirmed',
+      source: 'online',
+      quantityKg: 1,
+      unitPrice: 2000,
+      total: 2000,
+      unitCostPerKg: null,
+      createdAt: fixtureTime
+    });
     await setDoc(doc(database, 'expenses', 'expense-1'), { amount: 1000, title: 'Test expense' });
     await setDoc(doc(database, 'auditLogs', 'log-1'), { action: 'test.seeded' });
     await setDoc(doc(database, 'customers', userIds.customer), { email: TEST_ACCOUNTS[0].email });
+    await setDoc(doc(database, 'settings', 'business'), {
+      businessName: 'ALI MCHELE',
+      whatsappNumber: '255686347490'
+    });
+    await setDoc(doc(database, 'posSales', 'payment-test'), {
+      receiptRef: 'POS-PAYMENT-TEST',
+      soldBy: userIds.seller,
+      source: 'pos',
+      paymentStatus: 'unconfirmed',
+      productId: 'rice',
+      quantityKg: 1,
+      unitPrice: 2000,
+      total: 2000
+    });
   });
 }
 
@@ -150,6 +176,132 @@ describe('Firestore role-based security rules', () => {
     await assertSucceeds(getDoc(doc(database, 'expenses', 'expense-1')));
     await assertSucceeds(getDoc(doc(database, 'auditLogs', 'log-1')));
     await assertSucceeds(updateDoc(doc(database, 'users', userIds.customer), { role: 'manager' }));
+  });
+
+  it('lets only Directors change public business settings', async () => {
+    await assertFails(updateDoc(doc(roleDb('manager'), 'settings', 'business'), {
+      whatsappNumber: '255700000009'
+    }));
+    await assertSucceeds(updateDoc(doc(roleDb('director'), 'settings', 'business'), {
+      whatsappNumber: '255700000009'
+    }));
+  });
+
+  it('limits Sellers to assigned orders and denies financial and product-management access', async () => {
+    const database = roleDb('seller');
+    await assertSucceeds(getDoc(doc(database, 'orders', 'seller-assigned-order')));
+    await assertFails(getDoc(doc(database, 'orders', 'another-customer-order')));
+    await assertSucceeds(getDocs(query(
+      collection(database, 'orders'),
+      where('sellerUid', '==', userIds.seller)
+    )));
+    await assertFails(getDoc(doc(database, 'productCosts', 'rice')));
+    await assertFails(getDoc(doc(database, 'expenses', 'expense-1')));
+    await assertFails(updateDoc(doc(database, 'products', 'rice'), { pricePerKg: 1 }));
+    await assertSucceeds(updateDoc(doc(database, 'orders', 'seller-assigned-order'), { status: 'processing' }));
+    await assertFails(updateDoc(doc(database, 'orders', 'seller-assigned-order'), { status: 'delivered' }));
+  });
+
+  it('lets Sellers audit only a status transition on their assigned order', async () => {
+    const database = roleDb('seller');
+    const batch = writeBatch(database);
+    batch.update(doc(database, 'orders', 'seller-assigned-order'), {
+      status: 'processing',
+      updatedAt: fixtureTime
+    });
+    batch.set(doc(database, 'auditLogs', 'seller-order-transition'), {
+      action: 'order.status_changed',
+      actorUid: userIds.seller,
+      targetId: 'seller-assigned-order',
+      from: 'confirmed',
+      to: 'processing',
+      createdAt: fixtureTime
+    });
+    await assertSucceeds(batch.commit());
+
+    await assertFails(setDoc(doc(database, 'auditLogs', 'seller-forged-audit'), {
+      action: 'order.status_changed',
+      actorUid: userIds.seller,
+      targetId: 'another-customer-order',
+      from: 'pending',
+      to: 'processing',
+      createdAt: fixtureTime
+    }));
+  });
+
+  it('lets Managers assign active orders only to Seller accounts', async () => {
+    const database = roleDb('manager');
+    await assertSucceeds(updateDoc(doc(database, 'orders', 'another-customer-order'), {
+      sellerUid: userIds.seller,
+      updatedAt: fixtureTime
+    }));
+    await assertFails(updateDoc(doc(database, 'orders', 'customer-order'), {
+      sellerUid: userIds.seller,
+      updatedAt: fixtureTime
+    }));
+  });
+
+  it('requires Seller POS sales to match an atomic stock deduction', async () => {
+    const database = roleDb('seller');
+    const saleRef = doc(database, 'posSales', 'seller-pos-sale');
+    const movementRef = doc(database, 'inventoryMovements', 'seller-pos-movement');
+    const batch = writeBatch(database);
+    batch.update(doc(database, 'products', 'rice'), {
+      stockKg: 90,
+      lastPosSaleId: saleRef.id,
+      updatedAt: fixtureTime
+    });
+    batch.set(saleRef, {
+      receiptRef: 'POS-TEST-001',
+      source: 'pos',
+      paymentStatus: 'unconfirmed',
+      soldBy: userIds.seller,
+      inventoryMovementId: movementRef.id,
+      customerName: 'Walk-in Customer',
+      phone: '',
+      productId: 'rice',
+      productName: { sw: 'Mchele', en: 'Rice' },
+      quantityKg: 10,
+      unitPrice: 2000,
+      total: 20000,
+      createdAt: fixtureTime,
+      updatedAt: fixtureTime
+    });
+    batch.set(movementRef, {
+      productId: 'rice',
+      productName: { sw: 'Mchele', en: 'Rice' },
+      direction: 'out',
+      quantityKg: 10,
+      reason: 'POS sale POS-TEST-001',
+      actorUid: userIds.seller,
+      source: 'pos',
+      posSaleId: saleRef.id,
+      createdAt: fixtureTime
+    });
+    await assertSucceeds(batch.commit());
+
+    await assertFails(setDoc(doc(database, 'posSales', 'forged-pos-sale'), {
+      receiptRef: 'POS-TEST-002',
+      source: 'pos',
+      paymentStatus: 'confirmed',
+      soldBy: userIds.seller,
+      customerName: 'Walk-in Customer',
+      phone: '',
+      productId: 'rice',
+      quantityKg: 1,
+      unitPrice: 2000,
+      total: 2000,
+      createdAt: fixtureTime
+    }));
+  });
+
+  it('lets only staff confirm a recorded POS payment', async () => {
+    await assertFails(updateDoc(doc(roleDb('seller'), 'posSales', 'payment-test'), {
+      paymentStatus: 'confirmed'
+    }));
+    await assertSucceeds(updateDoc(doc(roleDb('manager'), 'posSales', 'payment-test'), {
+      paymentStatus: 'confirmed'
+    }));
   });
 
   it('validates guest online orders against the public product price', async () => {

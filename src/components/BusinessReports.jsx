@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { useApp } from '../context/AppContext';
-import { addExpense, listAllOrders, listExpenses, money } from '../services/data';
+import { addExpense, listAllOrders, listExpenses, listPosSales, money } from '../services/data';
 
 function showError(error) {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -10,6 +10,7 @@ function showError(error) {
 export default function BusinessReports() {
   const { profile } = useApp();
   const [orders, setOrders] = useState([]);
+  const [posSales, setPosSales] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [form, setForm] = useState({ title: '', amount: '' });
   const [busy, setBusy] = useState(false);
@@ -17,11 +18,13 @@ export default function BusinessReports() {
   const isDirector = profile?.role === 'director';
 
   async function refresh() {
-    const [orderRecords, expenseRecords] = await Promise.all([
+    const [orderRecords, posSaleRecords, expenseRecords] = await Promise.all([
       listAllOrders(),
+      listPosSales(),
       isDirector ? listExpenses() : Promise.resolve([])
     ]);
     setOrders(orderRecords);
+    setPosSales(posSaleRecords);
     setExpenses(expenseRecords);
   }
 
@@ -32,12 +35,16 @@ export default function BusinessReports() {
   const deliveredOrders = orders.filter((order) => order.status === 'delivered');
   const deliveredSales = deliveredOrders
     .reduce((sum, order) => sum + Number(order.total || 0), 0);
+  const recordedPosSales = posSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
   const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const costsAvailable = deliveredOrders.every((order) => Number.isSafeInteger(order.unitCostPerKg)
     && order.unitCostPerKg >= 0
-    && Number.isSafeInteger(order.unitCostPerKg * Number(order.quantityKg)));
+    && Number.isSafeInteger(order.unitCostPerKg * Number(order.quantityKg)))
+    && posSales.every((sale) => Number.isSafeInteger(sale.unitCostPerKg)
+      && sale.unitCostPerKg >= 0
+      && Number.isSafeInteger(sale.unitCostPerKg * Number(sale.quantityKg)));
   const costOfGoods = costsAvailable
-    ? deliveredOrders.reduce((sum, order) => sum + order.unitCostPerKg * Number(order.quantityKg), 0)
+    ? [...deliveredOrders, ...posSales].reduce((sum, sale) => sum + sale.unitCostPerKg * Number(sale.quantityKg), 0)
     : null;
   const profitInputsAreSafe = costOfGoods !== null
     && Number.isSafeInteger(deliveredSales)
@@ -72,6 +79,7 @@ export default function BusinessReports() {
       <div className="stats">
         <div className="stat-card"><small>Delivered sales / Mauzo yaliyowasilishwa</small><b>{money(deliveredSales)}</b></div>
         <div className="stat-card"><small>Delivered orders / Oda zilizowasilishwa</small><b>{orders.filter((order) => order.status === 'delivered').length}</b></div>
+        <div className="stat-card"><small>POS sales recorded / Mauzo ya POS yaliyorekodiwa</small><b>{money(recordedPosSales)}</b></div>
         {isDirector && <div className="stat-card"><small>Recorded expenses / Matumizi yaliyorekodiwa</small><b>{money(totalExpenses)}</b></div>}
         {isDirector && estimatedProfit !== null && <div className="stat-card"><small>Estimated profit / Faida ya makadirio</small><b>{money(estimatedProfit)}</b></div>}
       </div>

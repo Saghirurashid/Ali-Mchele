@@ -33,6 +33,7 @@ import {
   whatsappUrl
 } from '../services/data';
 import { uploadImage } from '../services/images';
+import BusinessBrandText from './BusinessBrandText';
 
 const copy = {
   en: {
@@ -191,7 +192,7 @@ function statusProgress(status) {
   return ['pending', 'confirmed', 'processing', 'ready', 'delivered'].indexOf(status);
 }
 
-function OrderCard({ order, text, lang }) {
+function OrderCard({ order, text, lang, whatsappNumber }) {
   const name = productName(order.productName, lang);
   const message = lang === 'sw'
     ? `Habari Ali Mchele, ninaulizia oda ${order.orderRef || order.id} (${name}, ${order.quantityKg} kg).`
@@ -224,7 +225,7 @@ function OrderCard({ order, text, lang }) {
         </div>
         <a
           className="customer-whatsapp"
-          href={whatsappUrl(message)}
+          href={whatsappUrl(message, whatsappNumber)}
           target="_blank"
           rel="noreferrer"
         >
@@ -236,7 +237,7 @@ function OrderCard({ order, text, lang }) {
 }
 
 export default function CustomerDashboard() {
-  const { user, profile, lang, setLang } = useApp();
+  const { user, profile, lang, setLang, businessSettings } = useApp();
   const text = copy[lang === 'sw' ? 'sw' : 'en'];
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
@@ -359,7 +360,7 @@ export default function CustomerDashboard() {
       <aside className={`customer-sidebar${menuOpen ? ' is-open' : ''}`}>
         <Link to="/" className="customer-brand">
           <span className="customer-brand-mark"><Leaf size={22} /></span>
-          <span>ALI <b>MCHELE</b><small>KARIBU YAKO</small></span>
+          <BusinessBrandText />
           <button type="button" className="customer-menu-close" aria-label={text.closeMenu} onClick={(event) => { event.preventDefault(); setMenuOpen(false); }}>
             <X size={20} />
           </button>
@@ -449,7 +450,7 @@ export default function CustomerDashboard() {
               <section className="customer-section">
                 <div className="customer-section-heading"><div><span className="customer-eyebrow">{text.orders}</span><h2>{text.recentOrders}</h2></div><button onClick={() => setActiveTab('orders')} type="button">{text.seeAll} <ArrowRight size={15} /></button></div>
                 {orders.length ? (
-                  <div className="customer-order-list">{orders.slice(0, 4).map((order) => <OrderCard key={order.id} order={order} text={text} lang={lang} />)}</div>
+                  <div className="customer-order-list">{orders.slice(0, 4).map((order) => <OrderCard key={order.id} order={order} text={text} lang={lang} whatsappNumber={businessSettings.whatsappNumber} />)}</div>
                 ) : (
                   <div className="customer-empty"><ShoppingBag size={30} /><b>{text.noOrders}</b><Link to="/products">{text.orderNow} <ArrowRight size={15} /></Link></div>
                 )}
@@ -467,7 +468,7 @@ export default function CustomerDashboard() {
           {activeTab === 'orders' && complete && (
             <section className="customer-section">
               <div className="customer-section-heading"><div><span className="customer-eyebrow">{text.dashboard}</span><h2>{text.orders}</h2></div><Link to="/products">{text.quickOrder} <ArrowRight size={15} /></Link></div>
-              {orders.length ? <div className="customer-order-list">{orders.map((order) => <OrderCard key={order.id} order={order} text={text} lang={lang} />)}</div> : <div className="customer-empty"><ShoppingBag size={30} /><b>{text.noOrders}</b><Link to="/products">{text.orderNow} <ArrowRight size={15} /></Link></div>}
+              {orders.length ? <div className="customer-order-list">{orders.map((order) => <OrderCard key={order.id} order={order} text={text} lang={lang} whatsappNumber={businessSettings.whatsappNumber} />)}</div> : <div className="customer-empty"><ShoppingBag size={30} /><b>{text.noOrders}</b><Link to="/products">{text.orderNow} <ArrowRight size={15} /></Link></div>}
             </section>
           )}
 

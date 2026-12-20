@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -13,6 +14,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import { normalizeWhatsAppNumber } from '../config/business';
 
 function requireDb() {
   if (!db) throw new Error('Firebase is not configured. Add the required VITE_FIREBASE_* values.');
@@ -131,6 +133,59 @@ export async function listAllOrders() {
   return listAllByCreatedAt('orders');
 }
 
+export async function listAssignedOrders(uid) {
+  const database = requireDb();
+  if (!uid || auth?.currentUser?.uid !== uid) {
+    throw new Error('You can only view orders assigned to your signed-in account.');
+  }
+  const snapshot = await getDocs(query(
+    collection(database, 'orders'),
+    where('sellerUid', '==', uid),
+    limit(250)
+  ));
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }))
+    .sort((left, right) => (right.createdAt?.toMillis?.() || 0) - (left.createdAt?.toMillis?.() || 0));
+}
+
+export async function assignOrderToSeller(orderId, sellerUid, actorUid) {
+  const database = requireDb();
+  if (!actorUid || auth?.currentUser?.uid !== actorUid) {
+    throw new Error('You must be signed in to assign orders.');
+  }
+  const orderRef = doc(database, 'orders', orderId);
+  const sellerRef = sellerUid ? doc(database, 'users', sellerUid) : null;
+  await runTransaction(database, async (transaction) => {
+    const orderSnapshot = await transaction.get(orderRef);
+    if (!orderSnapshot.exists()) throw new Error('Order not found.');
+    if (['delivered', 'cancelled'].includes(orderSnapshot.data().status)) {
+      throw new Error('Completed or cancelled orders cannot be assigned.');
+    }
+    if (sellerRef) {
+      const sellerSnapshot = await transaction.get(sellerRef);
+      if (!sellerSnapshot.exists() || sellerSnapshot.data().role !== 'seller') {
+        throw new Error('Choose an active Seller account.');
+      }
+      transaction.update(orderRef, {
+        sellerUid,
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      transaction.update(orderRef, {
+        sellerUid: deleteField(),
+        updatedAt: serverTimestamp()
+      });
+    }
+    transaction.set(doc(collection(database, 'auditLogs')), {
+      action: sellerUid ? 'order.assigned' : 'order.unassigned',
+      actorUid,
+      targetId: orderId,
+      ...(sellerUid ? { sellerUid } : {}),
+      createdAt: serverTimestamp()
+    });
+  });
+}
+
 export async function listCustomerOrders(uid) {
   const database = requireDb();
   if (!uid || auth?.currentUser?.uid !== uid) {
@@ -232,9 +287,12 @@ const allowedTransitions = {
   cancelled: []
 };
 
-export async function changeOrderStatus(id, status, actorUid) {
+export async function changeOrderStatus(id, status, actorUid, actorRole = 'manager') {
   const database = requireDb();
   if (!actorUid) throw new Error('You must be signed in to update orders.');
+  if (!['manager', 'director', 'seller'].includes(actorRole)) {
+    throw new Error('Your account cannot update operational orders.');
+  }
   const orderRef = doc(database, 'orders', id);
   await runTransaction(database, async (transaction) => {
     const snapshot = await transaction.get(orderRef);
@@ -243,6 +301,12 @@ export async function changeOrderStatus(id, status, actorUid) {
     let orderUpdates = { status, updatedAt: serverTimestamp() };
     if (!allowedTransitions[order.status]?.includes(status)) {
       throw new Error(`Cannot change an order from ${order.status} to ${status}.`);
+    }
+    if (actorRole === 'seller'
+      && (order.sellerUid !== actorUid
+        || !((order.status === 'confirmed' && status === 'processing')
+          || (order.status === 'processing' && status === 'ready')))) {
+      throw new Error('Sellers can only advance their assigned orders to the next permitted status.');
     }
 
     if (status === 'confirmed' && order.source === 'online' && order.productId) {
@@ -278,6 +342,141 @@ export async function changeOrderStatus(id, status, actorUid) {
       targetId: id,
       from: order.status,
       to: status,
+      createdAt: serverTimestamp()
+    });
+  });
+}
+
+export async function createPosSale({ items, customer = {} }) {
+  const database = requireDb();
+  const currentUser = auth?.currentUser;
+  if (!currentUser) throw new Error('Sign in before recording a POS sale.');
+  if (!Array.isArray(items) || items.length === 0) throw new Error('Add at least one product to the sale.');
+  if (items.length > 4) throw new Error('A POS receipt can include up to 4 distinct products.');
+
+  const normalizedItems = items.map((item) => ({
+    productId: String(item.productId || ''),
+    quantityKg: positiveQuantity(item.quantityKg)
+  }));
+  if (normalizedItems.some((item) => !item.productId)
+    || new Set(normalizedItems.map((item) => item.productId)).size !== normalizedItems.length) {
+    throw new Error('Each product can appear only once in the POS cart.');
+  }
+
+  const productRefs = normalizedItems.map(({ productId }) => doc(database, 'products', productId));
+  const saleRefs = normalizedItems.map(() => doc(collection(database, 'posSales')));
+  const movementRefs = normalizedItems.map(() => doc(collection(database, 'inventoryMovements')));
+  const receiptRef = `POS-${saleRefs[0].id.toUpperCase()}`;
+  const customerName = String(customer.name || '').trim() || 'Walk-in customer';
+  const phone = String(customer.phone || '').trim();
+  const address = {
+    region: String(customer.region || '').trim(),
+    district: String(customer.district || '').trim(),
+    ward: String(customer.ward || '').trim(),
+    street: String(customer.street || '').trim(),
+    notes: String(customer.notes || '').trim()
+  };
+  const result = await runTransaction(database, async (transaction) => {
+    const snapshots = await Promise.all(productRefs.map((productRef) => transaction.get(productRef)));
+    const products = snapshots.map((snapshot) => {
+      if (!snapshot.exists()) throw new Error('A selected product no longer exists.');
+      const product = snapshot.data();
+      const stockKg = Number(product.stockKg);
+      const pricePerKg = Number(product.pricePerKg);
+      if (product.available === false || !Number.isSafeInteger(stockKg) || !Number.isSafeInteger(pricePerKg) || pricePerKg < 0) {
+        throw new Error('A selected product is unavailable or has invalid stock or pricing.');
+      }
+      return { product, stockKg, pricePerKg };
+    });
+
+    let total = 0;
+    const recordedLines = [];
+    normalizedItems.forEach((item, index) => {
+      const { product, stockKg, pricePerKg } = products[index];
+      if (stockKg < item.quantityKg) {
+        throw new Error(`Not enough stock for ${product.name?.sw || product.name?.en || 'a selected product'}.`);
+      }
+      const lineTotal = pricePerKg * item.quantityKg;
+      if (!Number.isSafeInteger(lineTotal) || !Number.isSafeInteger(total + lineTotal)) {
+        throw new Error('The POS total exceeds the supported TZS amount.');
+      }
+      total += lineTotal;
+      const saleRef = saleRefs[index];
+      const line = {
+        receiptRef,
+        source: 'pos',
+        paymentStatus: 'unconfirmed',
+        soldBy: currentUser.uid,
+        inventoryMovementId: movementRefs[index].id,
+        customerName,
+        phone,
+        ...address,
+        productId: item.productId,
+        productName: product.name,
+        quantityKg: item.quantityKg,
+        unitPrice: pricePerKg,
+        total: lineTotal,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      transaction.update(productRefs[index], {
+        stockKg: stockKg - item.quantityKg,
+        lastPosSaleId: saleRef.id,
+        updatedAt: serverTimestamp()
+      });
+      transaction.set(saleRef, line);
+      transaction.set(movementRefs[index], {
+        productId: item.productId,
+        productName: product.name,
+        direction: 'out',
+        quantityKg: item.quantityKg,
+        reason: `POS sale ${receiptRef}`,
+        actorUid: currentUser.uid,
+        source: 'pos',
+        posSaleId: saleRef.id,
+        createdAt: serverTimestamp()
+      });
+      recordedLines.push({ id: saleRef.id, ...line });
+    });
+    return { total, lines: recordedLines };
+  });
+
+  return { receiptRef, ...result };
+}
+
+export async function listPosSales(sellerUid = null) {
+  const database = requireDb();
+  if (!sellerUid) return listAllByCreatedAt('posSales');
+  const snapshot = await getDocs(query(
+    collection(database, 'posSales'),
+    where('soldBy', '==', sellerUid),
+    limit(250)
+  ));
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }))
+    .sort((left, right) => (right.createdAt?.toMillis?.() || 0) - (left.createdAt?.toMillis?.() || 0));
+}
+
+export async function confirmPosPayment(saleId, actorUid) {
+  const database = requireDb();
+  if (!actorUid || auth?.currentUser?.uid !== actorUid) {
+    throw new Error('You must be signed in to confirm POS payments.');
+  }
+  const saleRef = doc(database, 'posSales', saleId);
+  await runTransaction(database, async (transaction) => {
+    const saleSnapshot = await transaction.get(saleRef);
+    if (!saleSnapshot.exists()) throw new Error('POS sale not found.');
+    if (saleSnapshot.data().paymentStatus !== 'unconfirmed') {
+      throw new Error('This POS payment has already been confirmed.');
+    }
+    transaction.update(saleRef, {
+      paymentStatus: 'confirmed',
+      updatedAt: serverTimestamp()
+    });
+    transaction.set(doc(collection(database, 'auditLogs')), {
+      action: 'pos.payment_confirmed',
+      actorUid,
+      targetId: saleId,
       createdAt: serverTimestamp()
     });
   });
@@ -442,7 +641,7 @@ export async function listUsers() {
 export async function updateUserRole(uid, role, actorUid) {
   const database = requireDb();
   if (!actorUid) throw new Error('You must be signed in to manage user roles.');
-  if (!['customer', 'manager', 'director'].includes(role)) throw new Error('Choose a valid user role.');
+  if (!['customer', 'seller', 'manager', 'director'].includes(role)) throw new Error('Choose a valid user role.');
   const batch = writeBatch(database);
   batch.update(doc(database, 'users', uid), { role, updatedAt: serverTimestamp() });
   batch.set(doc(collection(database, 'auditLogs')), {
@@ -490,7 +689,39 @@ export const money = (value) => new Intl.NumberFormat('sw-TZ', {
   maximumFractionDigits: 0
 }).format(Number(value || 0));
 
-export function whatsappUrl(message) {
-  const number = import.meta.env.VITE_WHATSAPP_NUMBER || '';
+export function whatsappUrl(message, configuredNumber) {
+  const number = normalizeWhatsAppNumber(configuredNumber || import.meta.env.VITE_WHATSAPP_NUMBER || '255686347490');
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+}
+
+export async function saveBusinessSettings(settings, actorUid) {
+  const database = requireDb();
+  if (!actorUid || auth?.currentUser?.uid !== actorUid) {
+    throw new Error('You must be signed in to update business settings.');
+  }
+  const whatsappNumber = normalizeWhatsAppNumber(settings.whatsappNumber);
+  if (whatsappNumber.length < 10 || whatsappNumber.length > 15) {
+    throw new Error('Enter the WhatsApp number in international format using digits only.');
+  }
+  const settingsRef = doc(database, 'settings', 'business');
+  const batch = writeBatch(database);
+  batch.set(settingsRef, {
+    businessName: String(settings.businessName || '').trim(),
+    tagline: String(settings.tagline || '').trim(),
+    businessPhone: String(settings.businessPhone || '').trim(),
+    whatsappNumber,
+    businessEmail: String(settings.businessEmail || '').trim(),
+    businessAddress: String(settings.businessAddress || '').trim(),
+    operatingHours: String(settings.operatingHours || '').trim(),
+    defaultLanguage: settings.defaultLanguage === 'en' ? 'en' : 'sw',
+    currency: 'TZS',
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+  batch.set(doc(collection(database, 'auditLogs')), {
+    action: 'business.settings_updated',
+    actorUid,
+    targetId: 'business',
+    createdAt: serverTimestamp()
+  });
+  await batch.commit();
 }

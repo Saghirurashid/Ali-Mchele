@@ -21,5 +21,12 @@ export const TEST_ACCOUNTS = [
     name: 'Test Director',
     role: 'director',
     phone: '+255700000003'
+  },
+  {
+    email: 'seller@alimchele.test',
+    password: 'Seller@12345',
+    name: 'Test Seller',
+    role: 'seller',
+    phone: '+255700000004'
   }
 ];

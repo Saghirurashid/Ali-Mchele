@@ -218,6 +218,40 @@ describe('Firebase emulator authentication and role routes', () => {
     expect(screen.queryByRole('link', { name: 'Audit log' })).toBeNull();
   });
 
+  it('lets a Seller record a POS sale without confirming payment automatically', async () => {
+    const productId = `seller-pos-${Date.now()}`;
+    const customerName = `POS Customer ${Date.now()}`;
+    await adminDb.collection('products').doc(productId).set({
+      name: { sw: 'Mchele wa Jaribio', en: 'POS Test Rice' },
+      pricePerKg: 2500,
+      stockKg: 20,
+      available: true,
+      category: 'Test',
+      createdAt: new Date()
+    });
+
+    renderApp('/login');
+    const user = await loginThroughForm(TEST_ACCOUNTS[3]);
+    expect(await screen.findByRole('heading', { name: 'Seller Dashboard' })).toBeTruthy();
+    await user.click(screen.getByRole('link', { name: 'Point of Sale' }));
+    await user.click(await screen.findByRole('button', { name: /POS Test Rice/ }));
+    await user.type(screen.getByLabelText('Full name'), customerName);
+    await user.click(screen.getByRole('button', { name: 'Save sale' }));
+
+    expect(await screen.findByText('Payment status: Unconfirmed')).toBeTruthy();
+    const product = await adminDb.collection('products').doc(productId).get();
+    expect(product.data().stockKg).toBe(19);
+    const sales = await adminDb.collection('posSales').where('customerName', '==', customerName).get();
+    expect(sales.size).toBe(1);
+    expect(sales.docs[0].data()).toMatchObject({
+      soldBy: auth.currentUser.uid,
+      source: 'pos',
+      paymentStatus: 'unconfirmed',
+      total: 2500,
+      quantityKg: 1
+    });
+  }, 30000);
+
   it('opens Director role management for Directors', async () => {
     renderApp('/login');
     const user = await loginThroughForm(TEST_ACCOUNTS[2]);

@@ -176,6 +176,7 @@ export function TeamManagement() {
                     onChange={(event) => setRoles({ ...roles, [user.id]: event.target.value })}
                   >
                     <option value="customer">Customer</option>
+                    <option value="seller">Seller</option>
                     <option value="manager">Manager</option>
                     <option value="director">Director</option>
                   </select>

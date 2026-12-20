@@ -7,10 +7,11 @@ A React + Vite + Tailwind website for a rice retail/wholesale business in Dodoma
 - Email/password and Google customer sign-in, optional registration and password reset (Firebase Authentication)
 - Customer order form with guest checkout and WhatsApp click-to-chat
 - Customer account portal with profile completion, editable delivery details, favorites, order statistics and order tracking
-- Role-protected dashboards: managers handle products, customers, orders and stock movements; directors additionally manage employee roles, audit history and expenses
+- Role-protected dashboards: Sellers use assigned orders, POS and personal sales history; managers handle products, customers, orders and stock movements; directors additionally manage employee roles, audit history, expenses and business contact settings
+- Atomic POS receipts for up to four distinct products, with stock movement history and offline payment confirmation by authorized staff
 - Stock-in and stock-out transactions, with movement history and audit entries recorded atomically with the stock change
 - Order status transitions are validated; online orders deduct stock when confirmed, while manual orders deduct stock exactly once when entered
-- Sales reports count delivered orders only. Product purchase costs are stored in a staff-only Firestore collection and snapshotted onto orders when entered/confirmed; Directors see estimated profit only when every delivered order has cost data.
+- Sales reports distinguish delivered orders from recorded POS sales. Product purchase costs are stored in a staff-only Firestore collection and snapshotted onto orders when entered/confirmed; estimated profit is withheld when any included sale lacks verified cost data.
 - Firestore data services, security rules and indexes
 - Cloudinary image upload for products and customer profile photos: only the secure URL is saved in Firestore
 - Vercel SPA rewrite and Firebase Hosting configuration
@@ -74,7 +75,7 @@ npm run provision:director -- --project=ali-mchele --email=REAL_AUTH_EMAIL --con
 
 The Admin SDK script looks up the existing Auth user; it never creates or changes Auth accounts. It uses that user's actual UID, upserts only `users/{uid}` with `uid`, `email`, `name`, `phone`, `role`, and `createdAt`, preserves other existing fields, and verifies the resulting profile. It refuses emulator targets, `.test` addresses, other Firebase projects, and writes without the explicit confirmation flag. Keep any service-account key outside the repository; local service-account JSON filenames are Git-ignored.
 
-To grant a Manager role, have an authorized Director use the Team access dashboard. Firestore Security Rules prevent customers and managers from granting themselves staff roles.
+To grant a Seller or Manager role, have an authorized Director use the Team access dashboard. Firestore Security Rules prevent customers and managers from granting themselves staff roles.
 
 ## 5. Image uploads
 Create a Cloudinary unsigned upload preset restricted to image files and allow the `ali-mchele/products` and `ali-mchele/customers` folders. Add the cloud name and preset to `.env`. The app checks file type and an 8 MB maximum, uploads the image, receives a secure URL, and stores that URL in the corresponding product or customer profile. Never put Cloudinary API secrets in frontend environment variables.
@@ -99,13 +100,13 @@ firebase deploy --only hosting
 ```
 
 ## Important production notes
-- Add your real WhatsApp number, phone, exact business address, opening hours and social media links.
+- Confirm the WhatsApp number, business phone, exact address, and opening hours in **Director dashboard → Settings**. The initial public WhatsApp contact defaults to the number supplied in the project brief (`255686347490`); the Director can change it without a frontend rebuild.
 - Add actual rice product names, descriptions, TZS prices, images and stock quantities.
 - Guest orders are stored for staff and cannot be viewed in a customer account. Signed-in orders are linked to the customer's UID.
 - Stock for online orders is deducted when a pending order is confirmed, not when the customer first submits it. This avoids silently reserving stock for unconfirmed enquiries; staff should review pending orders promptly.
 - Manual orders deduct stock at entry. Cancelled orders are not automatically restocked; use a documented stock-in adjustment after verifying returned goods.
-- Sales shown in reports are delivered-order revenue, not cash receipts or a complete accounting ledger. Expense records are available to Directors. Estimated profit uses the cost-per-kilogram saved on each new order and all recorded expenses; reports omit profit if a delivered order lacks cost data. This is not a certified accounting report.
-- Supplier purchasing, employee payroll, tax invoices, exports, delivery charges, automated financial reconciliation and complete editable business settings are not implemented. Verify local accounting and operational requirements before relying on this application for statutory reporting.
+- Delivered-order revenue and POS sales are reported separately; POS payment confirmation is manual. Expense records are available to Directors. Estimated profit is withheld if any included sale lacks a verified cost snapshot. This is not a certified accounting report.
+- Supplier purchasing, employee payroll, tax invoices, exports, delivery charges, automated financial reconciliation, social-media settings, and Cloudinary asset deletion are not implemented. Verify local accounting and operational requirements before relying on this application for statutory reporting.
 - Add Firebase App Check, email verification, backups, monitoring, privacy/terms pages and operational testing before public launch.
 
 ## Currency policy

@@ -17,6 +17,14 @@ service cloud.firestore {
       return signedIn() && userRole() in ['director', 'manager'];
     }
 
+    function seller() {
+      return signedIn() && userRole() == 'seller';
+    }
+
+    function operations() {
+      return staff() || seller();
+    }
+
     function director() {
       return signedIn() && userRole() == 'director';
     }
@@ -88,6 +96,48 @@ service cloud.firestore {
         && request.resource.data.total == request.resource.data.quantityKg * productBefore.pricePerKg;
     }
 
+    function validSellerOrderUpdate() {
+      return seller()
+        && resource.data.sellerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (resource.data.status == 'confirmed' && request.resource.data.status == 'processing')
+          || (resource.data.status == 'processing' && request.resource.data.status == 'ready')
+        );
+    }
+
+    function validSellerOrderAudit() {
+      let orderPath = /databases/$(database)/documents/orders/$(request.resource.data.targetId);
+      let orderBefore = get(orderPath).data;
+      let orderAfter = getAfter(orderPath).data;
+      return seller()
+        && request.resource.data.keys().hasOnly(['action', 'actorUid', 'targetId', 'from', 'to', 'createdAt'])
+        && request.resource.data.action == 'order.status_changed'
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.targetId is string
+        && exists(orderPath)
+        && existsAfter(orderPath)
+        && orderBefore.sellerUid == request.auth.uid
+        && orderAfter.sellerUid == request.auth.uid
+        && request.resource.data.from == orderBefore.status
+        && request.resource.data.to == orderAfter.status
+        && orderBefore.status != orderAfter.status;
+    }
+
+    function validOrderAssignment() {
+      return staff()
+        && resource.data.status != 'delivered'
+        && resource.data.status != 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sellerUid', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny(['sellerUid'])
+        && (
+          !request.resource.data.keys().hasAny(['sellerUid'])
+          || request.resource.data.sellerUid == null
+          || (request.resource.data.sellerUid is string
+            && get(/databases/$(database)/documents/users/$(request.resource.data.sellerUid)).data.role == 'seller')
+        );
+    }
+
     function validOrderUpdate() {
       return staff()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'unitCostPerKg'])
@@ -117,9 +167,70 @@ service cloud.firestore {
         );
     }
 
+    function validPosSale(saleId) {
+      let productPath = /databases/$(database)/documents/products/$(request.resource.data.productId);
+      let productBefore = get(productPath).data;
+      let productAfter = getAfter(productPath).data;
+      return operations()
+        && request.resource.data.keys().hasOnly([
+          'receiptRef', 'source', 'paymentStatus', 'soldBy', 'inventoryMovementId', 'customerName', 'phone',
+          'region', 'district', 'ward', 'street', 'notes', 'productId', 'productName',
+          'quantityKg', 'unitPrice', 'total', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.source == 'pos'
+        && request.resource.data.paymentStatus == 'unconfirmed'
+        && request.resource.data.soldBy == request.auth.uid
+        && request.resource.data.inventoryMovementId is string
+        && request.resource.data.receiptRef is string
+        && request.resource.data.productId is string
+        && request.resource.data.quantityKg is int
+        && request.resource.data.quantityKg > 0
+        && request.resource.data.unitPrice is int
+        && request.resource.data.unitPrice >= 0
+        && request.resource.data.total == request.resource.data.quantityKg * request.resource.data.unitPrice
+        && request.resource.data.customerName is string
+        && request.resource.data.phone is string
+        && productBefore.available == true
+        && request.resource.data.productName == productBefore.name
+        && productBefore.pricePerKg == request.resource.data.unitPrice
+        && productBefore.stockKg >= request.resource.data.quantityKg
+        && productAfter.stockKg == productBefore.stockKg - request.resource.data.quantityKg
+        && productAfter.lastPosSaleId == saleId;
+    }
+
+    function validSellerStockUpdate(productId) {
+      let salePath = /databases/$(database)/documents/posSales/$(request.resource.data.lastPosSaleId);
+      let sale = getAfter(salePath).data;
+      return seller()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockKg', 'lastPosSaleId', 'updatedAt'])
+        && request.resource.data.stockKg is int
+        && request.resource.data.stockKg >= 0
+        && request.resource.data.lastPosSaleId is string
+        && !exists(salePath)
+        && sale.source == 'pos'
+        && sale.soldBy == request.auth.uid
+        && sale.productId == productId
+        && resource.data.stockKg - request.resource.data.stockKg == sale.quantityKg;
+    }
+
+    function validSellerPosMovement(movementId) {
+      let salePath = /databases/$(database)/documents/posSales/$(request.resource.data.posSaleId);
+      let sale = getAfter(salePath).data;
+      return seller()
+        && request.resource.data.source == 'pos'
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.direction == 'out'
+        && request.resource.data.productId == sale.productId
+        && request.resource.data.quantityKg == sale.quantityKg
+        && sale.inventoryMovementId == movementId
+        && sale.soldBy == request.auth.uid
+        && sale.source == 'pos';
+    }
+
     match /products/{id} {
       allow read: if true;
-      allow create, update, delete: if staff();
+      allow create, delete: if staff();
+      allow update: if staff() || validSellerStockUpdate(id);
     }
 
     match /users/{uid} {
@@ -137,10 +248,22 @@ service cloud.firestore {
     }
 
     match /orders/{id} {
-      allow read: if staff() || (signedIn() && resource.data.customerUid == request.auth.uid);
+      allow read: if staff()
+        || (signedIn() && resource.data.customerUid == request.auth.uid)
+        || (seller() && resource.data.sellerUid == request.auth.uid);
       allow create: if validManualOrder() || validOnlineOrder();
-      allow update: if validOrderUpdate();
+      allow update: if validOrderUpdate() || validOrderAssignment() || validSellerOrderUpdate();
       allow delete: if director();
+    }
+
+    match /posSales/{saleId} {
+      allow read: if staff() || (seller() && resource.data.soldBy == request.auth.uid);
+      allow create: if validPosSale(saleId);
+      allow update: if staff()
+        && resource.data.paymentStatus == 'unconfirmed'
+        && request.resource.data.paymentStatus == 'confirmed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']);
+      allow delete: if false;
     }
 
     match /expenses/{id} {
@@ -158,13 +281,13 @@ service cloud.firestore {
 
     match /inventoryMovements/{id} {
       allow read: if staff();
-      allow create: if staff();
+      allow create: if staff() || validSellerPosMovement(id);
       allow update, delete: if false;
     }
 
     match /auditLogs/{id} {
       allow read: if director();
-      allow create: if staff();
+      allow create: if staff() || validSellerOrderAudit();
       allow update, delete: if false;
     }
   }
