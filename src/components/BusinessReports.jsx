@@ -32,19 +32,22 @@ export default function BusinessReports() {
     refresh().catch((cause) => setError(showError(cause)));
   }, []);
 
-  const deliveredOrders = orders.filter((order) => order.status === 'delivered');
+  const businessOrders = orders.filter((order) => order.isTestData !== true);
+  const businessPosSales = posSales.filter((sale) => sale.isTestData !== true);
+  const businessExpenses = expenses.filter((expense) => expense.isTestData !== true);
+  const deliveredOrders = businessOrders.filter((order) => order.status === 'delivered');
   const deliveredSales = deliveredOrders
     .reduce((sum, order) => sum + Number(order.total || 0), 0);
-  const recordedPosSales = posSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
-  const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  const recordedPosSales = businessPosSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
+  const totalExpenses = businessExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const costsAvailable = deliveredOrders.every((order) => Number.isSafeInteger(order.unitCostPerKg)
     && order.unitCostPerKg >= 0
     && Number.isSafeInteger(order.unitCostPerKg * Number(order.quantityKg)))
-    && posSales.every((sale) => Number.isSafeInteger(sale.unitCostPerKg)
+    && businessPosSales.every((sale) => Number.isSafeInteger(sale.unitCostPerKg)
       && sale.unitCostPerKg >= 0
       && Number.isSafeInteger(sale.unitCostPerKg * Number(sale.quantityKg)));
   const costOfGoods = costsAvailable
-    ? [...deliveredOrders, ...posSales].reduce((sum, sale) => sum + sale.unitCostPerKg * Number(sale.quantityKg), 0)
+    ? [...deliveredOrders, ...businessPosSales].reduce((sum, sale) => sum + sale.unitCostPerKg * Number(sale.quantityKg), 0)
     : null;
   const profitInputsAreSafe = costOfGoods !== null
     && Number.isSafeInteger(deliveredSales)
@@ -75,10 +78,10 @@ export default function BusinessReports() {
   return (
     <>
       <h1>Sales reports / Ripoti za mauzo</h1>
-      <p className="muted">Cumulative report. Revenue includes delivered orders only; pending orders are not counted as sales.</p>
+      <p className="muted">Cumulative report. Revenue includes delivered orders only; records labeled TEST DATA are excluded.</p>
       <div className="stats">
         <div className="stat-card"><small>Delivered sales / Mauzo yaliyowasilishwa</small><b>{money(deliveredSales)}</b></div>
-        <div className="stat-card"><small>Delivered orders / Oda zilizowasilishwa</small><b>{orders.filter((order) => order.status === 'delivered').length}</b></div>
+        <div className="stat-card"><small>Delivered orders / Oda zilizowasilishwa</small><b>{deliveredOrders.length}</b></div>
         <div className="stat-card"><small>POS sales recorded / Mauzo ya POS yaliyorekodiwa</small><b>{money(recordedPosSales)}</b></div>
         {isDirector && <div className="stat-card"><small>Recorded expenses / Matumizi yaliyorekodiwa</small><b>{money(totalExpenses)}</b></div>}
         {isDirector && estimatedProfit !== null && <div className="stat-card"><small>Estimated profit / Faida ya makadirio</small><b>{money(estimatedProfit)}</b></div>}
@@ -108,10 +111,10 @@ export default function BusinessReports() {
           </div>
           <div className="panel">
             <h2>Expense history / Historia ya matumizi</h2>
-            {expenses.map((expense) => (
+            {businessExpenses.map((expense) => (
               <p key={expense.id}>{expense.title} — {money(expense.amount)}</p>
             ))}
-            {!expenses.length && <p className="muted">No expenses recorded.</p>}
+            {!businessExpenses.length && <p className="muted">No business expenses recorded.</p>}
           </div>
           <p className="muted">
             {estimatedProfit === null

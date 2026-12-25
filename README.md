@@ -36,7 +36,7 @@ Fill `.env` with Firebase Web App settings, Cloudinary cloud name/upload preset,
 npm run dev
 ```
 
-For emulator-only accounts and role/security tests, follow [TESTING_GUIDE.md](./TESTING_GUIDE.md). The provided test accounts are emulator users only and are never created in a real Firebase project.
+For emulator-only accounts, seeded demo data, and role/security tests, follow [TESTING_GUIDE.md](./TESTING_GUIDE.md). Production demo accounts and clearly labeled sample transactions can be created separately with guarded Admin SDK scripts. Their temporary passwords belong in the local, Git-ignored `DEMO-ACCOUNTS.md`, never in source control.
 
 ## 3. Firebase setup
 1. Create a Firebase project and register a Web App.
@@ -64,23 +64,46 @@ gcloud auth application-default login
 From the project directory, inspect the existing Auth account and matching profile without writing:
 
 ```powershell
-npm run provision:director -- --project=ali-mchele --email=REAL_AUTH_EMAIL --dry-run
+node scripts/provision-director.js --project=ali-mchele --email=REAL_AUTH_EMAIL --dry-run
 ```
 
 After confirming the returned UID and email identify the intended Director, provision the profile:
 
 ```powershell
-npm run provision:director -- --project=ali-mchele --email=REAL_AUTH_EMAIL --confirm-director-provisioning
+node scripts/provision-director.js --project=ali-mchele --email=REAL_AUTH_EMAIL --confirm-director-provisioning
 ```
 
 The Admin SDK script looks up the existing Auth user; it never creates or changes Auth accounts. It uses that user's actual UID, upserts only `users/{uid}` with `uid`, `email`, `name`, `phone`, `role`, and `createdAt`, preserves other existing fields, and verifies the resulting profile. It refuses emulator targets, `.test` addresses, other Firebase projects, and writes without the explicit confirmation flag. Keep any service-account key outside the repository; local service-account JSON filenames are Git-ignored.
 
 To grant a Seller or Manager role, have an authorized Director use the Team access dashboard. Firestore Security Rules prevent customers and managers from granting themselves staff roles.
 
-## 5. Image uploads
+## 5. Optional demo accounts in the real Firebase project
+
+The ten fictional ALI-MCHELE demo profiles use reserved `example.com` addresses and are not created by public registration. To provision them, use a trusted local machine with Firebase Auth user-management and Firestore write permissions. Keep all temporary passwords in the ignored local `DEMO-ACCOUNTS.md`; never commit that file, passwords, or Admin SDK keys.
+
+```powershell
+gcloud auth application-default login
+node scripts/provision-demo-accounts.js --project=ali-mchele --dry-run
+# Set ALI_MCHELE_DEMO_PASSWORDS to the private JSON mapping in DEMO-ACCOUNTS.md.
+node scripts/provision-demo-accounts.js --project=ali-mchele --confirm-demo-provisioning
+Remove-Item Env:ALI_MCHELE_DEMO_PASSWORDS
+```
+
+The script refuses other projects and emulators, checks every address before writing, and will not modify an existing Auth account or non-demo profile. It creates Auth users and corresponding `users/{uid}` profiles (plus `customers/{uid}` for customers), and marks each as `TEST DATA`.
+
+After verifying the demo accounts, preview and seed the optional sample products, orders, POS transactions, inventory movements, and expense using:
+
+```powershell
+node scripts/seed-live-demo-data.js --project=ali-mchele --dry-run
+node scripts/seed-live-demo-data.js --project=ali-mchele --confirm-demo-seeding
+```
+
+This separate script requires the demo Auth users and profiles, checks that any existing records at its fixed demo IDs are already marked test data, and labels every created record `TEST DATA`. Dashboard totals and financial reports exclude those records. To generate a replacement password for a verified demo account, run `node scripts/reset-demo-password.js --project=ali-mchele --email=DEMO_ACCOUNT_EMAIL`; update only that account's entry in the private local credential document. The application's regular test accounts and test suite seed remain emulator-only.
+
+## 6. Image uploads
 Create a Cloudinary unsigned upload preset restricted to image files and allow the `ali-mchele/products` and `ali-mchele/customers` folders. Add the cloud name and preset to `.env`. The app checks file type and an 8 MB maximum, uploads the image, receives a secure URL, and stores that URL in the corresponding product or customer profile. Never put Cloudinary API secrets in frontend environment variables.
 
-## 6. Deploy to GitHub + Vercel
+## 7. Deploy to GitHub + Vercel
 1. Create a GitHub repository and push this project.
 2. Import the repository in Vercel.
 3. In **Project Settings > Environment Variables**, add these Firebase Web App values for **Production** (and Preview if preview deployments should use Firebase):

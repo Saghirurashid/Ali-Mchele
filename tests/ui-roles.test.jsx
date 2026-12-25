@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
 import { initializeApp } from 'firebase-admin/app';
@@ -27,9 +27,15 @@ function renderApp(initialPath, language = 'en') {
     <AppProvider>
       <MemoryRouter initialEntries={[initialPath]}>
         <App />
+        <CurrentLocation />
       </MemoryRouter>
     </AppProvider>
   );
+}
+
+function CurrentLocation() {
+  const { pathname } = useLocation();
+  return <output data-testid="current-location">{pathname}</output>;
 }
 
 async function loginThroughForm(account) {
@@ -57,6 +63,36 @@ describe('Firebase emulator authentication and role routes', () => {
 
   afterAll(async () => {
     await adminApp.delete();
+  });
+
+  it.each([
+    ['Home', '/'],
+    ['Products', '/products'],
+    ['About Us', '/about'],
+    ['Contact Us', '/contact'],
+    ['Login', '/login']
+  ])('navigates to %s from the mobile menu and closes it after routing', async (label, destination) => {
+    renderApp('/', 'en');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Open menu' }));
+    await user.click(screen.getByRole('link', { name: label }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-location').textContent).toBe(destination);
+      expect(screen.getByRole('button', { name: 'Open menu' }).getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
+  it('routes the customer Account menu item to the customer dashboard', async () => {
+    renderApp('/login', 'en');
+    const user = await loginThroughForm(TEST_ACCOUNTS[0]);
+    await user.click(await screen.findByRole('button', { name: 'Open menu' }));
+    await user.click(screen.getByRole('link', { name: 'Account' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-location').textContent).toBe('/account');
+      expect(screen.getByRole('button', { name: 'Open menu' }).getAttribute('aria-expanded')).toBe('false');
+    });
   });
 
   it('registers new accounts as customers only', async () => {

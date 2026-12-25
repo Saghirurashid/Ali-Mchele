@@ -12,6 +12,9 @@
     "emulators": "firebase emulators:start --project demo-ali-mchele --only auth,firestore",
     "seed:test-accounts": "node scripts/seed-local-emulator.js",
     "provision:director": "node scripts/provision-director.js",
+    "provision:demo-accounts": "node scripts/provision-demo-accounts.js",
+    "seed:demo-data": "node scripts/seed-live-demo-data.js",
+    "reset:demo-password": "node scripts/reset-demo-password.js",
     "test:firebase": "firebase emulators:exec --project demo-ali-mchele --only auth,firestore \"node scripts/run-emulator-tests.js\"",
     "test": "npm run test:firebase"
   },

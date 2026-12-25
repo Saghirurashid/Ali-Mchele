@@ -17,3 +17,6 @@ credentials*.json
 *.pem
 *.p12
 *.key
+
+# Local-only test account credentials
+DEMO-ACCOUNTS.md

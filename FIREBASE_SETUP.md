@@ -40,8 +40,8 @@ Create the intended account through Firebase Authentication, then use an authori
 
 ```powershell
 gcloud auth application-default login
-npm run provision:director -- --project=ali-mchele --email=REAL_AUTH_EMAIL --dry-run
-npm run provision:director -- --project=ali-mchele --email=REAL_AUTH_EMAIL --confirm-director-provisioning
+node scripts/provision-director.js --project=ali-mchele --email=REAL_AUTH_EMAIL --dry-run
+node scripts/provision-director.js --project=ali-mchele --email=REAL_AUTH_EMAIL --confirm-director-provisioning
 ```
 
 The script uses the existing Auth UID and never creates an Auth account. Keep any credentials used by local administration outside the repository.

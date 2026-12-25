@@ -206,6 +206,7 @@ function OrderCard({ order, text, lang, whatsappNumber }) {
           <small>{orderDate(order.createdAt, lang === 'sw' ? 'sw-TZ' : 'en-TZ')}</small>
         </div>
         <span className={`customer-status customer-status-${order.status || 'pending'}`}>
+          {order.isTestData && <span className="demo-badge inline">TEST DATA</span>}
           {orderStatus(order, text)}
         </span>
       </div>
@@ -263,6 +264,15 @@ export default function CustomerDashboard() {
       photoURL: profile?.photoURL || user?.photoURL || ''
     });
   }, [profile, user]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setMenuOpen(false);
+    }
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
 
   useEffect(() => {
     let active = true;
@@ -357,19 +367,20 @@ export default function CustomerDashboard() {
   return (
     <main className="customer-dashboard">
       {menuOpen && <button className="customer-backdrop" aria-label={text.closeMenu} onClick={() => setMenuOpen(false)} />}
-      <aside className={`customer-sidebar${menuOpen ? ' is-open' : ''}`}>
+      <aside id="customer-navigation" className={`customer-sidebar${menuOpen ? ' is-open' : ''}`}>
         <Link to="/" className="customer-brand">
           <span className="customer-brand-mark"><Leaf size={22} /></span>
           <BusinessBrandText />
-          <button type="button" className="customer-menu-close" aria-label={text.closeMenu} onClick={(event) => { event.preventDefault(); setMenuOpen(false); }}>
-            <X size={20} />
-          </button>
         </Link>
+        <button type="button" className="customer-menu-close" aria-label={text.closeMenu} onClick={() => setMenuOpen(false)}>
+          <X size={20} />
+        </button>
         <p className="customer-nav-label">{text.dashboard}</p>
-        <nav className="customer-nav">
+        <nav className="customer-nav" aria-label={text.dashboard}>
           {menuItems.map(([id, Icon, label]) => (
             <button
               className={activeTab === id ? 'is-active' : ''}
+              aria-current={activeTab === id ? 'page' : undefined}
               key={id}
               onClick={() => { setActiveTab(id); setMenuOpen(false); }}
               disabled={!complete && id !== 'profile'}
@@ -400,8 +411,8 @@ export default function CustomerDashboard() {
 
       <section className="customer-main">
         <header className="customer-topbar">
-          <button className="customer-menu-open" aria-label={text.openMenu} onClick={() => setMenuOpen(true)} type="button">
-            <Menu size={21} />
+          <button className="customer-menu-open" aria-controls="customer-navigation" aria-expanded={menuOpen} aria-label={menuOpen ? text.closeMenu : text.openMenu} onClick={() => setMenuOpen((open) => !open)} type="button">
+            {menuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
           <div><span>{text.dashboard}</span><b>/ {text[activeTab] || text.overview}</b></div>
           <Link className="customer-avatar" to="/account" onClick={() => setActiveTab('profile')}>

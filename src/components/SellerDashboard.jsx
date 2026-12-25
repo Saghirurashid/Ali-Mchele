@@ -286,7 +286,7 @@ export function PosSalesHistory() {
           <thead><tr><th>{lang === 'sw' ? 'Risiti' : 'Receipt'}</th><th>{lang === 'sw' ? 'Bidhaa' : 'Product'}</th><th>{lang === 'sw' ? 'Mteja' : 'Customer'}</th><th>{lang === 'sw' ? 'Kiasi' : 'Qty'}</th><th>Total (TZS)</th><th>{lang === 'sw' ? 'Malipo' : 'Payment'}</th>{!isSeller && <th>{lang === 'sw' ? 'Kitendo' : 'Action'}</th>}</tr></thead>
           <tbody>{sales.map((sale) => (
             <tr key={sale.id}>
-              <td>{sale.receiptRef}</td>
+              <td>{sale.receiptRef}{sale.isTestData && <span className="demo-badge inline">TEST DATA</span>}</td>
               <td>{productLabel(sale.productName, lang)}</td>
               <td>{sale.customerName || '—'}</td>
               <td>{sale.quantityKg} kg</td>

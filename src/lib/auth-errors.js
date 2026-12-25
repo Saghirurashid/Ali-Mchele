@@ -1,15 +1,15 @@
 const messages = {
   'auth/invalid-credential': {
-    sw: 'Firebase haikuweza kuthibitisha barua pepe na nenosiri. Kagua taarifa, tumia "Umesahau nenosiri?" kuweka nenosiri jipya, au chagua "Endelea na Google" ikiwa ulijisajili kwa Google.',
-    en: 'Firebase could not verify this email and password. Check your details, use "Forgot password?" to reset it, or choose "Continue with Google" if you registered with Google.'
+    sw: 'Barua pepe au nenosiri si sahihi.',
+    en: 'The email or password is incorrect.'
   },
   'auth/user-not-found': {
-    sw: 'Firebase haikuweza kuthibitisha barua pepe na nenosiri. Kagua taarifa, tumia "Umesahau nenosiri?" kuweka nenosiri jipya, au chagua "Endelea na Google" ikiwa ulijisajili kwa Google.',
-    en: 'Firebase could not verify this email and password. Check your details, use "Forgot password?" to reset it, or choose "Continue with Google" if you registered with Google.'
+    sw: 'Barua pepe au nenosiri si sahihi.',
+    en: 'The email or password is incorrect.'
   },
   'auth/wrong-password': {
-    sw: 'Firebase haikuweza kuthibitisha barua pepe na nenosiri. Kagua taarifa, tumia "Umesahau nenosiri?" kuweka nenosiri jipya, au chagua "Endelea na Google" ikiwa ulijisajili kwa Google.',
-    en: 'Firebase could not verify this email and password. Check your details, use "Forgot password?" to reset it, or choose "Continue with Google" if you registered with Google.'
+    sw: 'Barua pepe au nenosiri si sahihi.',
+    en: 'The email or password is incorrect.'
   },
   'auth/invalid-email': {
     sw: 'Tafadhali weka barua pepe sahihi.',
@@ -108,6 +108,7 @@ export function authErrorMessage(error, language = 'en') {
     || (locale === 'sw'
       ? 'Imeshindikana kukamilisha ombi. Kagua taarifa na mipangilio ya Firebase.'
       : 'The request could not be completed. Check the details and Firebase configuration.');
+  const hideCode = ['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(code);
 
-  return code ? `${message} (${code})` : message;
+  return code && !hideCode ? `${message} (${code})` : message;
 }

@@ -4,6 +4,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { TEST_ACCOUNTS, TEST_PROJECT_ID } from './test-accounts.js';
+import { seedDemoData } from './seed-demo-data.js';
 
 function assertLocalEmulators() {
   const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -55,7 +56,13 @@ export async function seedTestAccounts() {
         name: account.name,
         email: account.email,
         phone: account.phone,
+        region: account.region,
+        district: account.district,
+        ward: account.ward,
+        street: account.street,
         role: account.role,
+        isTestData: true,
+        testLabel: 'TEST DATA',
         createdAt: FieldValue.serverTimestamp()
       };
       await firestore.collection('users').doc(user.uid).set(profile, { merge: true });
@@ -66,6 +73,7 @@ export async function seedTestAccounts() {
       seeded.push({ email: account.email, role: account.role, uid: user.uid });
     }
 
+    await seedDemoData(firestore, seeded);
     return seeded;
   } finally {
     await app.delete();
